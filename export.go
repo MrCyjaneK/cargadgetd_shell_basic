@@ -6,9 +6,9 @@ package main
 #include <stdint.h>
 #include <stdlib.h>
 
-static void cg_basic_draw(void *fn, uint32_t *rgba, int w, int h, int stride) {
+static void cg_basic_draw(void *fn, uint32_t *rgba, int w, int h, int stride, int context) {
 	if (fn && rgba)
-		((cargadgetd_app_draw_fn)fn)(rgba, w, h, stride);
+		((cargadgetd_app_draw_fn)fn)(rgba, w, h, stride, context);
 }
 
 static void cg_basic_touch(void *fn, int x, int y, int action) {
@@ -31,16 +31,16 @@ import (
 
 var basic = New(1280, 720)
 
-func wrapDraw(fn unsafe.Pointer) func(*image.RGBA) {
+func wrapDraw(fn unsafe.Pointer) func(*image.RGBA, int) {
 	if fn == nil {
 		return nil
 	}
-	return func(dst *image.RGBA) {
+	return func(dst *image.RGBA, context int) {
 		if dst == nil || len(dst.Pix) == 0 {
 			return
 		}
 		b := dst.Bounds()
-		C.cg_basic_draw(fn, (*C.uint32_t)(unsafe.Pointer(&dst.Pix[0])), C.int(b.Dx()), C.int(b.Dy()), C.int(dst.Stride))
+		C.cg_basic_draw(fn, (*C.uint32_t)(unsafe.Pointer(&dst.Pix[0])), C.int(b.Dx()), C.int(b.Dy()), C.int(dst.Stride), C.int(context))
 	}
 }
 
@@ -125,6 +125,11 @@ func cargadgetd_shell_basic_huinput(event *C.char, pressed C.int) {
 //export cargadgetd_shell_basic_stop
 func cargadgetd_shell_basic_stop() {
 	basic.Stop()
+}
+
+//export cargadgetd_shell_basic_attention
+func cargadgetd_shell_basic_attention(id *C.char, kind C.int) {
+	basic.Attention(C.GoString(id), int(kind))
 }
 
 func main() {}

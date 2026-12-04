@@ -22,7 +22,7 @@ func TestShellOpenFromGridAndHome(t *testing.T) {
 		Name:   "Hello",
 		resume: func() { resumes++ },
 		pause:  func() { pauses++ },
-		draw: func(dst *image.RGBA) {
+		draw: func(dst *image.RGBA, _ int) {
 			draws++
 			dw, dh = dst.Bounds().Dx(), dst.Bounds().Dy()
 		},

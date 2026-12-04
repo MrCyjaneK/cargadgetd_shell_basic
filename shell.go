@@ -23,6 +23,13 @@ type Shell struct {
 	tapX     int
 	swiping  bool
 	note     *banner
+
+	overlays    []overlaySlot
+	forcedID    string
+	attnLeft    bool
+	attnForce   bool
+	overlayOut  bool
+	overlayGrab string
 }
 
 // App is one loaded plugin. draw/touch/pause/resume run on the video-tick thread.
@@ -31,7 +38,7 @@ type App struct {
 	Icon       *image.RGBA
 	iconScaled *image.RGBA
 	iconN      int
-	draw       func(dst *image.RGBA)
+	draw       func(dst *image.RGBA, context int)
 	touch      func(x, y, action int)
 	pause      func()
 	resume     func()
@@ -94,6 +101,20 @@ func (s *Shell) HuInput(event string, pressed int) {
 	}
 	switch event {
 	case "home", "back":
+		s.mu.Lock()
+		s.attnLeft = true
+		kept := s.overlays[:0]
+		for _, o := range s.overlays {
+			if o.permanent {
+				kept = append(kept, o)
+			}
+		}
+		s.overlays = kept
+		s.forcedID = ""
+		s.attnForce = false
+		s.overlayOut = false
+		s.overlayGrab = ""
+		s.mu.Unlock()
 		s.goHome()
 	case "media":
 		s.open("music")
@@ -128,6 +149,8 @@ func (s *Shell) Foreground() string {
 	return s.fg
 }
 
+// Draw paints the whole framebuffer. An overlay attention is composited
+// on top of the grid or the open app, in the rect to the right of the rail.
 func (s *Shell) Draw(dst *image.RGBA, now time.Time) {
 	if dst == nil {
 		return
@@ -186,7 +209,7 @@ func (s *Shell) Draw(dst *image.RGBA, now time.Time) {
 		if cw < 1 {
 			cw = 1
 		}
-		if fr := a.paint(cw, ch); fr != nil {
+		if fr := a.paint(cw, ch, 0); fr != nil {
 			draw.Draw(dst, content, fr, fr.Bounds().Min, draw.Over)
 		}
 	}
@@ -195,9 +218,10 @@ func (s *Shell) Draw(dst *image.RGBA, now time.Time) {
 	clock := now.Format("15:04:05") + fmt.Sprintf(".%03d", ms)
 	drawString(dst, clock, rw/2, h-h/18, 1, color.RGBA{R: 0xc0, G: 0xc8, B: 0xd0, A: 0xff}, true)
 	s.drawBanner(dst, now)
+	s.paintOverlay(dst, content)
 }
 
-func (a *App) paint(w, h int) *image.RGBA {
+func (a *App) paint(w, h, context int) *image.RGBA {
 	if a == nil {
 		return nil
 	}
@@ -211,7 +235,7 @@ func (a *App) paint(w, h int) *image.RGBA {
 		a.buf = image.NewRGBA(image.Rect(0, 0, w, h))
 	}
 	if a.draw != nil {
-		a.draw(a.buf)
+		a.draw(a.buf, context)
 	}
 	return a.buf
 }
@@ -272,6 +296,9 @@ func appByID(apps []*App, id string) *App {
 // Touch is in canvas space. action: 0 up, 1 down, 2 move.
 // A foreground app receives coordinates in its own buffer.
 func (s *Shell) Touch(x, y, action int) {
+	if s.touchOverlay(x, y, action) {
+		return
+	}
 	rw := s.RailWidth()
 	if x < rw {
 		if action != 1 {
