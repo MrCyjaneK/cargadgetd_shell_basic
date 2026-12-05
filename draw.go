@@ -121,11 +121,28 @@ func gridCells(area image.Rectangle, n int) []gridCell {
 	if padY < 16 {
 		padY = 16
 	}
+	innerW := ia.Dx() - 2*padX
 	cellW := icon + gap
+	// Use the width the row really has. The pitch used to come from the icon
+	// alone: on a VW MIB3 in 720p the content area is 1280x576, a 104 px icon
+	// gives a 130 px pitch, and five tiles sat at that pitch inside 1120 px of
+	// room while their labels are up to ~170 px wide, so "Settings" printed on
+	// top of "Sound test".
+	off := 0
+	if cols > 0 {
+		if w := innerW / cols; w > cellW {
+			cellW = w
+			// Centre each icon in its band, but leave a lone tile where it was:
+			// a single app at the left of the screen is the established look.
+			if cols > 1 {
+				off = (cellW - icon) / 2
+			}
+		}
+	}
 	out := make([]gridCell, n)
 	for i := 0; i < n; i++ {
 		c, r := i%cols, i/cols
-		x0 := ia.Min.X + padX + c*cellW
+		x0 := ia.Min.X + padX + c*cellW + off
 		y0 := ia.Min.Y + padY + r*(icon+labelH+gap)
 		iconR := image.Rect(x0, y0, x0+icon, y0+icon)
 		hit := image.Rect(x0-gap/4, y0-gap/4, x0+icon+gap/4, y0+icon+labelH+gap/4)
