@@ -110,6 +110,27 @@ func TestGridIconScale(t *testing.T) {
 	}
 }
 
+// Five tiles must not print their labels on top of each other. Measured on a VW
+// MIB3 in 720p: its content area is 1280x576, the icon-derived pitch was 130 px,
+// and the labels are up to ~170 px wide, so "Settings" landed on "Sound test".
+func TestGridCellsSpreadToFitLabels(t *testing.T) {
+	area := image.Rect(0, 0, 1280, 576)
+	cells := gridCells(area, 5)
+	if len(cells) != 5 {
+		t.Fatalf("cells=%d", len(cells))
+	}
+	const widest = 170 // the widest label at this font size
+	for i := 1; i < len(cells); i++ {
+		pitch := cells[i].Icon.Min.X - cells[i-1].Icon.Min.X
+		if pitch < widest {
+			t.Fatalf("pitch %d between tiles %d and %d is narrower than the widest label (%d)", pitch, i-1, i, widest)
+		}
+	}
+	if last := cells[len(cells)-1].Icon.Max.X; last > area.Max.X {
+		t.Fatalf("last tile ends at %d, past %d", last, area.Max.X)
+	}
+}
+
 func TestGridPagesHelp(t *testing.T) {
 	if n := gridPages(0, 6); n != 1 {
 		t.Fatalf("empty pages=%d", n)
